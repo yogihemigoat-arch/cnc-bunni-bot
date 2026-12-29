@@ -3,7 +3,7 @@
 # See https://docs.fly.io/reference/configuration for information about how to use this file.
 #
 
-app = 'cnc-bunni-bot-pnmk1w'
+app = 'cnc-bunni-bot'
 primary_region = 'iad'
 
 [build]
