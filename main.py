@@ -8,16 +8,12 @@ Setup:
 
 import asyncio
 import os
-import random
-import time
 from collections import defaultdict, deque
 
 import discord
 from anthropic import AsyncAnthropic
 
 BOT_NAME = "Nova"          # change to whatever you like
-RANDOM_CHANCE = 0.08       # chance of joining a chat uninvited
-COOLDOWN = 20              # seconds between uninvited replies per channel
 ALLOWED_CHANNELS = set()   # e.g. {123456789012345678}; empty = all channels
 MODEL = "claude-haiku-5-5"
 
@@ -36,7 +32,6 @@ ai = AsyncAnthropic()
 
 history = defaultdict(lambda: deque(maxlen=20))
 locks = defaultdict(asyncio.Lock)
-last_reply = defaultdict(float)
 
 
 @bot.event
@@ -56,17 +51,6 @@ async def on_message(message):
         f"{message.author.display_name}: {message.clean_content[:500]}"
     )
 
-    ref = message.reference.resolved if message.reference else None
-    called = (
-        bot.user in message.mentions
-        or BOT_NAME.lower() in message.content.lower()
-        or (isinstance(ref, discord.Message) and ref.author == bot.user)
-    )
-    if not called:
-        cooling = time.monotonic() - last_reply[channel.id] < COOLDOWN
-        if cooling or locks[channel.id].locked() or random.random() > RANDOM_CHANCE:
-            return
-
     async with locks[channel.id]:
         chat = "\n".join(history[channel.id])
         try:
@@ -77,7 +61,8 @@ async def on_message(message):
                     system=PERSONALITY,
                     messages=[{
                         "role": "user",
-                        "content": f"Recent chat:\n{chat}\n\nWrite your next message.",
+                        "content": f"Recent chat:\n{chat}\n\nReply to this message from "
+                                   f"{message.author.display_name}: {message.clean_content[:500]}",
                     }],
                 )
                 reply = "".join(
@@ -88,13 +73,9 @@ async def on_message(message):
                 # pause like someone typing
                 await asyncio.sleep(min(len(reply) * 0.03, 4))
 
-            if called:
-                await message.reply(reply, mention_author=False)
-            else:
-                await channel.send(reply)
+            await message.reply(reply, mention_author=False)
 
             history[channel.id].append(f"{BOT_NAME}: {reply}")
-            last_reply[channel.id] = time.monotonic()
         except Exception as error:
             print(f"Error: {error}")
 
